@@ -14,7 +14,7 @@ services:
       ACCESS_TOKEN: ${GH_RUNNER_PAT}
       RUNNER_NAME_PREFIX: ${RUNNER_NAME_PREFIX}
       RANDOM_RUNNER_SUFFIX: "true"
-      LABELS: docker,mac-host
+      LABELS: docker
       EPHEMERAL: "true"
       DISABLE_AUTO_UPDATE: "true"
       START_DOCKER_SERVICE: "true"
