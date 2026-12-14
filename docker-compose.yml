@@ -1,0 +1,28 @@
+services:
+  gh-runner:
+    image: myoung34/github-runner:2.339.0
+    restart: always
+    deploy:
+      replicas: ${RUNNER_COUNT:-1}
+    environment:
+      RUNNER_SCOPE: org
+      ORG_NAME: snipe-solutions
+      ACCESS_TOKEN: ${GH_RUNNER_PAT}
+      RUNNER_NAME_PREFIX: ${RUNNER_NAME_PREFIX}
+      RANDOM_RUNNER_SUFFIX: "true"
+      LABELS: docker,mac-host
+      EPHEMERAL: "true"
+      DISABLE_AUTO_UPDATE: "true"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        DIR=/tmp/runner/$$(hostname)
+        rm -rf "$$DIR" && mkdir -p "$$DIR/work"
+        export RUNNER_WORKDIR="$$DIR/work"
+        exec /entrypoint.sh "$$@"
+      - --
+    command: ["./bin/Runner.Listener", "run", "--startuptype", "service"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/runner:/tmp/runner
