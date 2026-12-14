@@ -4,6 +4,10 @@ services:
     restart: always
     deploy:
       replicas: ${RUNNER_COUNT:-1}
+    # Each runner runs its own Docker daemon (Docker-in-Docker), so jobs never
+    # see the host's containers (e.g. a local Supabase stack) or each other's.
+    # Running dockerd inside the container requires privileged mode.
+    privileged: true
     environment:
       RUNNER_SCOPE: org
       ORG_NAME: snipe-solutions
@@ -13,16 +17,19 @@ services:
       LABELS: docker,mac-host
       EPHEMERAL: "true"
       DISABLE_AUTO_UPDATE: "true"
+      START_DOCKER_SERVICE: "true"
+      RUNNER_WORKDIR: /tmp/runner/work
+    # Ephemeral runners restart in the same container after every job:
+    # wipe the previous job's workspace before registering again.
     entrypoint:
       - /bin/sh
       - -c
       - |
-        DIR=/tmp/runner/$$(hostname)
-        rm -rf "$$DIR" && mkdir -p "$$DIR/work"
-        export RUNNER_WORKDIR="$$DIR/work"
+        rm -rf /tmp/runner/work && mkdir -p /tmp/runner/work
         exec /entrypoint.sh "$$@"
       - --
     command: ["./bin/Runner.Listener", "run", "--startuptype", "service"]
     volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - /tmp/runner:/tmp/runner
+      # Anonymous volume per replica: keeps that runner's image cache
+      # (Supabase images etc.) across job restarts instead of re-pulling.
+      - /var/lib/docker
