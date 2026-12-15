@@ -28,7 +28,12 @@ services:
     #   and dockerd refuses to start ("Cannot connect to the Docker daemon");
     # - wait until dockerd answers before registering, so no job starts while
     #   the daemon is still booting. If it never comes up, exit and let
-    #   `restart: always` try again instead of registering a broken runner.
+    #   `restart: always` try again instead of registering a broken runner;
+    # - remove the previous job's containers, volumes and networks. They live
+    #   in /var/lib/docker, and containers with a restart policy (e.g. a
+    #   Supabase stack the job did not stop) come back up with dockerd and
+    #   hold their ports ("Bind for 0.0.0.0:54322 failed: port is already
+    #   allocated"). Images are kept as the cache.
     entrypoint:
       - /bin/sh
       - -c
@@ -47,6 +52,10 @@ services:
           sleep 1
         done
         echo "dockerd is ready"
+        docker ps -aq | xargs -r docker rm -f >/dev/null
+        docker volume prune -af >/dev/null
+        docker network prune -f >/dev/null
+        echo "removed the previous job's containers, volumes and networks"
         exec /entrypoint.sh "$$@"
       - --
     command: ["./bin/Runner.Listener", "run", "--startuptype", "service"]
