@@ -20,6 +20,11 @@ services:
       # dockerd is started by the entrypoint below, not by the image.
       START_DOCKER_SERVICE: "false"
       RUNNER_WORKDIR: /tmp/runner/work
+      # Playwright's browsers live on a volume shared by all replicas (see
+      # below), so `playwright install` finds them instead of downloading
+      # ~170 MB per job. Browsers are stored per version, and Playwright locks
+      # the directory while installing, so concurrent jobs can share it.
+      PLAYWRIGHT_BROWSERS_PATH: /cache/ms-playwright
       # npm's download cache lives on a volume shared by all replicas (see
       # below), so `npm ci` installs from local disk. Workflows on these runners
       # should not also restore actions/cache / setup-node's `cache: npm`: that
@@ -72,6 +77,8 @@ services:
       # Shared by every replica and kept across restarts. npm's cache is
       # content-addressed and written atomically, so concurrent jobs can share it.
       - npm-cache:/cache/npm
+      - playwright-cache:/cache/ms-playwright
 
 volumes:
   npm-cache:
+  playwright-cache:
