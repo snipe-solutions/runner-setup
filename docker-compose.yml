@@ -20,6 +20,12 @@ services:
       # dockerd is started by the entrypoint below, not by the image.
       START_DOCKER_SERVICE: "false"
       RUNNER_WORKDIR: /tmp/runner/work
+      # npm's download cache lives on a volume shared by all replicas (see
+      # below), so `npm ci` installs from local disk. Workflows on these runners
+      # should not also restore actions/cache / setup-node's `cache: npm`: that
+      # pulls the ~500 MB cache from GitHub on every job, which took ~5 minutes
+      # while `npm ci` from a warm local cache takes ~10 seconds.
+      npm_config_cache: /cache/npm
     # Ephemeral runners restart in the same container after every job, so the
     # previous run's files survive:
     # - wipe the previous job's workspace before registering again;
@@ -63,3 +69,9 @@ services:
       # Anonymous volume per replica: keeps that runner's image cache
       # (Supabase images etc.) across job restarts instead of re-pulling.
       - /var/lib/docker
+      # Shared by every replica and kept across restarts. npm's cache is
+      # content-addressed and written atomically, so concurrent jobs can share it.
+      - npm-cache:/cache/npm
+
+volumes:
+  npm-cache:
