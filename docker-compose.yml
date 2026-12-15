@@ -31,6 +31,10 @@ services:
       # pulls the ~500 MB cache from GitHub on every job, which took ~5 minutes
       # while `npm ci` from a warm local cache takes ~10 seconds.
       npm_config_cache: /cache/npm
+      # Upper bound for this runner's own image cache and build cache (see the
+      # entrypoint). Each replica has its own, so the disk can hold up to
+      # RUNNER_COUNT times this.
+      DOCKER_CACHE_MAX_GB: ${RUNNER_DOCKER_CACHE_MAX_GB:-20}
     # Ephemeral runners restart in the same container after every job, so the
     # previous run's files survive:
     # - wipe the previous job's workspace before registering again;
@@ -44,7 +48,12 @@ services:
     #   in /var/lib/docker, and containers with a restart policy (e.g. a
     #   Supabase stack the job did not stop) come back up with dockerd and
     #   hold their ports ("Bind for 0.0.0.0:54322 failed: port is already
-    #   allocated"). Images are kept as the cache.
+    #   allocated"). Images are kept as the cache;
+    # - if images and build cache have grown past DOCKER_CACHE_MAX_GB, drop them
+    #   all. Nothing runs at this point, so the next job just pulls again. A
+    #   time-based filter (`--filter until=...`) would not work here: for images
+    #   it uses the image's build date, not when it was last used, so it would
+    #   delete images that every job still needs.
     entrypoint:
       - /bin/sh
       - -c
@@ -67,6 +76,16 @@ services:
         docker volume prune -af >/dev/null
         docker network prune -f >/dev/null
         echo "removed the previous job's containers, volumes and networks"
+        used_gb=$$(docker system df --format '{{.Size}}' | awk '
+          { n = $$1 + 0; u = $$1; sub(/^[0-9.]+/, "", u)
+            if (u == "B") n /= 1e9; else if (u == "kB") n /= 1e6
+            else if (u == "MB") n /= 1e3; else if (u == "TB") n *= 1e3
+            t += n }
+          END { printf "%d", t }')
+        if [ "$${used_gb:-0}" -ge "$$DOCKER_CACHE_MAX_GB" ]; then
+          docker system prune -af >/dev/null
+          echo "docker cache was $${used_gb} GB (limit $${DOCKER_CACHE_MAX_GB} GB), removed all images and build cache"
+        fi
         exec /entrypoint.sh "$$@"
       - --
     command: ["./bin/Runner.Listener", "run", "--startuptype", "service"]
@@ -78,6 +97,28 @@ services:
       # content-addressed and written atomically, so concurrent jobs can share it.
       - npm-cache:/cache/npm
       - playwright-cache:/cache/ms-playwright
+
+  # Each runner's /var/lib/docker is an anonymous volume. When compose replaces
+  # a runner container (config change, image bump, `down`/`up`, scaling down),
+  # the old volume stays behind with that runner's whole image cache, several
+  # GB each, and nothing ever uses it again. This removes anonymous volumes no
+  # container references, once at start and then daily, on the host engine.
+  # Volumes of existing containers, stopped ones included, and named volumes
+  # (npm/Playwright caches, Supabase data) are never touched. Images and build
+  # cache on the host are left alone: they may belong to local dev stacks.
+  docker-volume-prune:
+    image: docker:29.9.3-cli
+    restart: always
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          docker volume prune -f --filter label=com.docker.volume.anonymous
+          sleep 86400
+        done
 
 volumes:
   npm-cache:
