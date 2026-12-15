@@ -17,15 +17,36 @@ services:
       LABELS: docker
       EPHEMERAL: "true"
       DISABLE_AUTO_UPDATE: "true"
-      START_DOCKER_SERVICE: "true"
+      # dockerd is started by the entrypoint below, not by the image.
+      START_DOCKER_SERVICE: "false"
       RUNNER_WORKDIR: /tmp/runner/work
-    # Ephemeral runners restart in the same container after every job:
-    # wipe the previous job's workspace before registering again.
+    # Ephemeral runners restart in the same container after every job, so the
+    # previous run's files survive:
+    # - wipe the previous job's workspace before registering again;
+    # - remove the dead dockerd's pid files and socket. PIDs restart from 1, so
+    #   the stale docker.pid often names a live process (e.g. Runner.Listener)
+    #   and dockerd refuses to start ("Cannot connect to the Docker daemon");
+    # - wait until dockerd answers before registering, so no job starts while
+    #   the daemon is still booting. If it never comes up, exit and let
+    #   `restart: always` try again instead of registering a broken runner.
     entrypoint:
       - /bin/sh
       - -c
       - |
         rm -rf /tmp/runner/work && mkdir -p /tmp/runner/work
+        rm -rf /var/run/docker.pid /var/run/docker.sock /var/run/docker
+        service docker start
+        i=0
+        until docker info >/dev/null 2>&1; do
+          i=$$((i + 1))
+          if [ "$$i" -ge 60 ]; then
+            echo "dockerd did not become ready within 60s" >&2
+            tail -n 20 /var/log/docker.log >&2
+            exit 1
+          fi
+          sleep 1
+        done
+        echo "dockerd is ready"
         exec /entrypoint.sh "$$@"
       - --
     command: ["./bin/Runner.Listener", "run", "--startuptype", "service"]
