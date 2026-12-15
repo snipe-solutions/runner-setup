@@ -1,0 +1,17 @@
+version: 2
+updates:
+  # Bumps the pinned runner image in docker-compose.yml. Runner auto-update is
+  # disabled (DISABLE_AUTO_UPDATE), so this is how runners stay current enough
+  # for GitHub to keep accepting them.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Berlin
+    open-pull-requests-limit: 3
+    cooldown:
+      default-days: 14
+    commit-message:
+      prefix: chore(docker)
