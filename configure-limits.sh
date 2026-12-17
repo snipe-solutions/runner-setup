@@ -39,14 +39,20 @@ env_get() {
 }
 
 # Replaces KEY=... in .env, or appends it if the key is not set yet.
+# The new content is written back into the existing file instead of moving a
+# new file over it, so .env keeps its owner, group and permissions even when
+# this runs as root (e.g. via sudo).
 env_set() {
-  tmp=$(mktemp "$env_file.XXXXXX")
+  tmp=$(mktemp)
+  trap 'rm -f "$tmp"' EXIT
   awk -v key="$1" -v value="$2" '
     index($0, key "=") == 1 { if (!done) print key "=" value; done = 1; next }
     { print }
     END { if (!done) print key "=" value }
   ' "$env_file" >"$tmp"
-  mv "$tmp" "$env_file"
+  cat "$tmp" >"$env_file"
+  rm -f "$tmp"
+  trap - EXIT
 }
 
 is_number() {
