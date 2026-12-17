@@ -4,6 +4,17 @@ services:
     restart: always
     deploy:
       replicas: ${RUNNER_COUNT:-1}
+      # Per-runner share of the machine, written to .env by
+      # ./configure-limits.sh from Docker's CPUs/memory and RUNNER_COUNT.
+      # The job's own containers (e.g. its Supabase stack) run inside this
+      # runner's dockerd, so they count against the same limit: one heavy job
+      # cannot starve the other runners or run the Docker VM out of memory.
+      # A job that exceeds the memory limit is OOM-killed (exit code 137).
+      # Unset means no limit.
+      resources:
+        limits:
+          cpus: ${RUNNER_CPUS:-0}
+          memory: ${RUNNER_MEMORY:-0}
     # Each runner runs its own Docker daemon (Docker-in-Docker), so jobs never
     # see the host's containers (e.g. a local Supabase stack) or each other's.
     # Running dockerd inside the container requires privileged mode.
