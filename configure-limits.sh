@@ -26,6 +26,12 @@
 # Run this again after changing the runner count or Docker's resources.
 set -eu
 
+# awk formats and parses numbers per LC_NUMERIC: under e.g. a German locale it
+# prints 7,0 (which Docker Compose rejects) and reads 1.5 as 1. Docker and
+# .env always use a dot, so pin the C locale.
+LC_ALL=C
+export LC_ALL
+
 cd "$(dirname "$0")"
 env_file=.env
 
