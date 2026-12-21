@@ -118,7 +118,7 @@ services:
   # (npm/Playwright caches, Supabase data) are never touched. Images and build
   # cache on the host are left alone: they may belong to local dev stacks.
   docker-volume-prune:
-    image: docker:29.9.3-cli
+    image: docker:29.10.0-cli
     restart: always
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
